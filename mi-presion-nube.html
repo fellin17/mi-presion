@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mi Presión Arterial</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    font-family: 'Arial', 'Helvetica', sans-serif;
+    background: #FFF8E7;
+    color: #222;
+    font-size: 22px;
+    line-height: 1.4;
+  }
+  .contenedor { max-width: 700px; margin: 0 auto; padding: 20px; }
+  h1 {
+    text-align: center; font-size: 42px; color: #1565C0;
+    margin-bottom: 8px; padding: 15px; background: #FFFFFF;
+    border-radius: 20px; border: 4px solid #1565C0;
+  }
+  .fecha-hoy { text-align: center; font-size: 26px; margin: 15px 0; color: #555; font-weight: bold; }
+  .estado-nube { text-align: center; font-size: 18px; padding: 10px; margin-bottom: 15px; border-radius: 10px; font-weight: bold; }
+  .estado-nube.conectado { background: #C8E6C9; color: #1B5E20; }
+  .estado-nube.cargando { background: #FFF9C4; color: #F57F17; }
+  .estado-nube.error { background: #FFCDD2; color: #B71C1C; }
+  .tarjeta { background: white; border-radius: 20px; padding: 25px; margin-bottom: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+  .campo-nombre { background: #F3E5F5; border: 5px solid #7B1FA2; padding: 20px; border-radius: 15px; margin-bottom: 20px; }
+  .campo-nombre label { display: block; font-size: 28px; font-weight: bold; color: #4A148C; margin-bottom: 12px; }
+  .campo-nombre input[type="text"] {
+    width: 100%; font-size: 28px; padding: 15px; border: 4px solid #999;
+    border-radius: 12px; font-weight: bold; color: #4A148C; background: white;
+  }
+  .campo { margin-bottom: 25px; padding: 20px; border-radius: 15px; }
+  .campo.alta { background: #FFEBEE; border: 5px solid #D32F2F; }
+  .campo.baja { background: #E3F2FD; border: 5px solid #1976D2; }
+  .campo label { display: block; font-size: 32px; font-weight: bold; margin-bottom: 12px; }
+  .campo.alta label { color: #B71C1C; }
+  .campo.baja label { color: #0D47A1; }
+  .descripcion { font-size: 20px; color: #555; margin-bottom: 15px; font-style: italic; }
+  input[type="number"] {
+    width: 100%; font-size: 60px; padding: 20px; border: 4px solid #999;
+    border-radius: 15px; text-align: center; font-weight: bold; background: white;
+  }
+  .campo.alta input { color: #D32F2F; }
+  .campo.baja input { color: #1976D2; }
+  .boton-grande { width: 100%; font-size: 36px; font-weight: bold; padding: 25px; border: none; border-radius: 20px; cursor: pointer; margin-top: 10px; color: white; }
+  .boton-guardar { background: #2E7D32; border: 5px solid #1B5E20; }
+  .boton-guardar:active { background: #1B5E20; }
+  .boton-guardar:disabled { background: #999; cursor: not-allowed; }
+  .boton-pdf { background: #E65100; border: 5px solid #BF360C; margin-top: 0; }
+  .boton-pdf:active { background: #BF360C; }
+  .boton-pdf:disabled { background: #999; cursor: not-allowed; }
+  .titulo-seccion { font-size: 32px; color: #1565C0; margin-bottom: 15px; font-weight: bold; text-align: center; }
+  .lista-mediciones { max-height: 350px; overflow-y: auto; }
+  .medicion {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 15px; margin-bottom: 10px; background: #F5F5F5;
+    border-radius: 12px; border-left: 8px solid #1565C0; font-size: 22px; gap: 10px;
+  }
+  .medicion .fecha-med { font-weight: bold; color: #333; font-size: 20px; }
+  .medicion .valores { font-size: 28px; font-weight: bold; }
+  .medicion .valores .alta-num { color: #D32F2F; }
+  .medicion .valores .baja-num { color: #1976D2; }
+  .medicion .sep { color: #999; }
+  .vacio { text-align: center; font-size: 22px; color: #999; padding: 30px; font-style: italic; }
+  .mensaje {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    background: #2E7D32; color: white; padding: 20px 40px; border-radius: 15px;
+    font-size: 26px; font-weight: bold; box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    z-index: 1000; display: none; max-width: 90%; text-align: center;
+  }
+  .leyenda { display: flex; justify-content: center; gap: 20px; margin-top: 15px; font-size: 20px; flex-wrap: wrap; }
+  .leyenda-item { display: flex; align-items: center; gap: 8px; font-weight: bold; }
+  .punto { width: 25px; height: 25px; border-radius: 50%; }
+  .punto.rojo { background: #D32F2F; }
+  .punto.azul { background: #1976D2; }
+</style>
+</head>
+<body>
+
+<div id="mensaje" class="mensaje">¡Guardado!</div>
+
+<div class="contenedor">
+
+  <h1>❤️ Mi Presión</h1>
+  <div class="fecha-hoy" id="fechaHoy"></div>
+  <div class="estado-nube cargando" id="estadoNube">☁️ Conectando a la nube...</div>
+
+  <div class="tarjeta">
+    <div class="campo-nombre">
+      <label>👤 Nombre del paciente</label>
+      <input type="text" id="nombrePaciente" placeholder="Escribe tu nombre completo">
+    </div>
+
+    <div class="campo alta">
+      <label>⬆️ Presión ALTA</label>
+      <div class="descripcion">(La sistólica - el primer número)</div>
+      <input type="number" id="sistolica" placeholder="120" min="50" max="300">
+    </div>
+
+    <div class="campo baja">
+      <label>⬇️ Presión BAJA</label>
+      <div class="descripcion">(La diastólica - el segundo número)</div>
+      <input type="number" id="diastolica" placeholder="80" min="30" max="200">
+    </div>
+
+    <button class="boton-grande boton-guardar" id="botonGuardar" onclick="guardar()">
+      ✓ GUARDAR
+    </button>
+  </div>
+
+  <div class="tarjeta">
+    <div class="titulo-seccion">📊 Cómo va mi presión</div>
+    <canvas id="grafica" height="280"></canvas>
+    <div class="leyenda">
+      <div class="leyenda-item"><span class="punto rojo"></span> Alta</div>
+      <div class="leyenda-item"><span class="punto azul"></span> Baja</div>
+    </div>
+  </div>
+
+  <div class="tarjeta">
+    <div class="titulo-seccion">📄 Para el doctor</div>
+    <p style="text-align:center; font-size:20px; color:#555; margin-bottom:15px;">
+      Descarga un reporte en PDF con todos tus datos para imprimir o mandar por WhatsApp
+    </p>
+    <button class="boton-grande boton-pdf" id="botonPDF" onclick="generarPDF()">
+      📄 DESCARGAR PDF
+    </button>
+  </div>
+
+  <div class="tarjeta">
+    <div class="titulo-seccion">📋 Mis mediciones</div>
+    <div class="lista-mediciones" id="lista"></div>
+  </div>
+
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getFirestore, collection, addDoc, deleteDoc, doc,
+    onSnapshot, query, orderBy, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDeDfWQglwPzpZ0hWEbsyYMBwJ4m3oismE",
+    authDomain: "mi-presion.firebaseapp.com",
+    projectId: "mi-presion",
+    storageBucket: "mi-presion.firebasestorage.app",
+    messagingSenderId: "598608028970",
+    appId: "1:598608028970:web:9c2fc1c1424575eb162a53"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const coleccion = collection(db, "mediciones");
+
+  const meses = ['enero','febrero','marzo','abril','mayo','junio',
+                 'julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  function fechaBonita(d) { return `${dias[d.getDay()]} ${d.getDate()} de ${meses[d.getMonth()]} ${d.getFullYear()}`; }
+  function fechaCorta(d) { return `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`; }
+  function fechaMini(d) { return `${d.getDate()}/${d.getMonth()+1}`; }
+  function horaCorta(d) {
+    const h = d.getHours();
+    const m = d.getMinutes().toString().padStart(2,'0');
+    return `${h}:${m}`;
+  }
+
+  document.getElementById('fechaHoy').textContent = fechaBonita(new Date());
+
+  const inputNombre = document.getElementById('nombrePaciente');
+  inputNombre.value = localStorage.getItem('nombrePaciente') || '';
+  inputNombre.addEventListener('input', () => {
+    localStorage.setItem('nombrePaciente', inputNombre.value);
+  });
+
+  let mediciones = [];
+  let grafica = null;
+
+  function setEstado(texto, tipo) {
+    const el = document.getElementById('estadoNube');
+    el.textContent = texto;
+    el.className = 'estado-nube ' + tipo;
+  }
+
+  function mostrarMensaje(texto, color) {
+    const m = document.getElementById('mensaje');
+    m.textContent = texto;
+    m.style.background = color || '#2E7D32';
+    m.style.display = 'block';
+    setTimeout(() => m.style.display = 'none', 2500);
+  }
+
+  window.guardar = async function() {
+    const sis = parseInt(document.getElementById('sistolica').value);
+    const dia = parseInt(document.getElementById('diastolica').value);
+
+    if (!sis || !dia) {
+      mostrarMensaje('⚠️ Llena los dos números', '#D32F2F');
+      return;
+    }
+    if (sis < 50 || sis > 300 || dia < 30 || dia > 200) {
+      mostrarMensaje('⚠️ Revisa los números', '#D32F2F');
+      return;
+    }
+
+    const boton = document.getElementById('botonGuardar');
+    boton.disabled = true;
+    boton.textContent = '⏳ Guardando...';
+
+    try {
+      await addDoc(coleccion, {
+        sistolica: sis,
+        diastolica: dia,
+        fecha: new Date().toISOString(),
+        timestamp: serverTimestamp()
+      });
+      document.getElementById('sistolica').value = '';
+      document.getElementById('diastolica').value = '';
+      mostrarMensaje('✓ ¡Guardado en la nube!');
+    } catch (e) {
+      console.error(e);
+      mostrarMensaje('⚠️ Error al guardar. Revisa internet.', '#D32F2F');
+    } finally {
+      boton.disabled = false;
+      boton.textContent = '✓ GUARDAR';
+    }
+  }
+
+  window.borrarUna = async function(id) {
+    if (!confirm('¿Borrar esta medición?')) return;
+    try {
+      await deleteDoc(doc(db, "mediciones", id));
+      mostrarMensaje('Borrado');
+    } catch (e) {
+      console.error(e);
+      mostrarMensaje('⚠️ Error al borrar', '#D32F2F');
+    }
+  }
+
+  function actualizar() {
+    const lista = document.getElementById('lista');
+    if (mediciones.length === 0) {
+      lista.innerHTML = '<div class="vacio">Aún no hay mediciones.<br>¡Guarda la primera!</div>';
+    } else {
+      lista.innerHTML = '';
+      [...mediciones].reverse().forEach((m) => {
+        const d = new Date(m.fecha);
+        const div = document.createElement('div');
+        div.className = 'medicion';
+        div.innerHTML = `
+          <div>
+            <div class="fecha-med">${fechaMini(d)}<br>${horaCorta(d)}</div>
+          </div>
+          <div class="valores">
+            <span class="alta-num">${m.sistolica}</span>
+            <span class="sep">/</span>
+            <span class="baja-num">${m.diastolica}</span>
+          </div>
+          <button onclick="borrarUna('${m.id}')" style="background:#D32F2F;color:white;border:none;padding:10px 14px;border-radius:8px;font-size:18px;font-weight:bold;cursor:pointer;">✕</button>
+        `;
+        lista.appendChild(div);
+      });
+    }
+    dibujarGrafica();
+  }
+
+  function dibujarGrafica() {
+    const ctx = document.getElementById('grafica').getContext('2d');
+    const ultimas = mediciones.slice(-30);
+    const etiquetas = ultimas.map(m => fechaMini(new Date(m.fecha)));
+    const sis = ultimas.map(m => m.sistolica);
+    const dia = ultimas.map(m => m.diastolica);
+
+    if (grafica) grafica.destroy();
+
+    grafica = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: etiquetas,
+        datasets: [
+          {
+            label: 'Alta (sistólica)',
+            data: sis,
+            borderColor: '#D32F2F',
+            backgroundColor: 'rgba(211,47,47,0.25)',
+            borderWidth: 5,
+            pointRadius: 7,
+            pointBackgroundColor: '#D32F2F',
+            pointBorderColor: '#fff',
+            pointBorderWidth: 2,
+            tension: 0.5,
+            fill: true,
+            cubicInterpolationMode: 'monotone'
+          },
+          {
+            label: 'Baja (diastólica)',
+            data: dia,
+            borderColor: '#1976D2',
+            backgroundColor: 'rgba(25,118,210,0.25)',
+            borderWidth: 5,
+            pointRadius: 7,
+            pointBackgroundColor: '#1976D2',
+            pointBorderColor: '#fff',
+            pointBorderWidth: 2,
+            tension: 0.5,
+            fill: true,
+            cubicInterpolationMode: 'monotone'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { font: { size: 18, weight: 'bold' } } } },
+        scales: {
+          y: { beginAtZero: false, ticks: { font: { size: 16 } }, grid: { color: '#ddd' } },
+          x: { ticks: { font: { size: 14 } }, grid: { color: '#eee' } }
+        }
+      }
+    });
+  }
+
+  window.generarPDF = async function() {
+    const nombre = inputNombre.value.trim();
+    if (!nombre) {
+      mostrarMensaje('⚠️ Escribe el nombre del paciente primero', '#D32F2F');
+      inputNombre.focus();
+      return;
+    }
+    if (mediciones.length === 0) {
+      mostrarMensaje('⚠️ No hay mediciones para reportar', '#D32F2F');
+      return;
+    }
+
+    const boton = document.getElementById('botonPDF');
+    boton.disabled = true;
+    boton.textContent = '⏳ Creando PDF...';
+
+    try {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const ancho = pdf.internal.pageSize.getWidth();
+      let y = 15;
+
+      pdf.setFillColor(21, 101, 192);
+      pdf.rect(0, 0, ancho, 25, 'F');
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFontSize(20);
+      pdf.setFont(undefined, 'bold');
+      pdf.text('REPORTE DE PRESION ARTERIAL', ancho/2, 16, { align: 'center' });
+
+      y = 38;
+      pdf.setTextColor(0, 0, 0);
+      pdf.setFontSize(14);
+      pdf.setFont(undefined, 'bold');
+      pdf.text('Paciente:', 15, y);
+      pdf.setFont(undefined, 'normal');
+      pdf.text(nombre, 45, y);
+
+      y += 8;
+      pdf.setFont(undefined, 'bold');
+      pdf.text('Fecha del reporte:', 15, y);
+      pdf.setFont(undefined, 'normal');
+      pdf.text(fechaBonita(new Date()), 60, y);
+
+      y += 8;
+      pdf.setFont(undefined, 'bold');
+      pdf.text('Total de mediciones:', 15, y);
+      pdf.setFont(undefined, 'normal');
+      pdf.text(String(mediciones.length), 65, y);
+
+      const promSis = Math.round(mediciones.reduce((a,m)=>a+m.sistolica,0) / mediciones.length);
+      const promDia = Math.round(mediciones.reduce((a,m)=>a+m.diastolica,0) / mediciones.length);
+      const maxSis = Math.max(...mediciones.map(m=>m.sistolica));
+      const minSis = Math.min(...mediciones.map(m=>m.sistolica));
+      const maxDia = Math.max(...mediciones.map(m=>m.diastolica));
+      const minDia = Math.min(...mediciones.map(m=>m.diastolica));
+
+      y += 12;
+      pdf.setFillColor(245, 245, 245);
+      pdf.rect(15, y-5, ancho-30, 30, 'F');
+      pdf.setFontSize(13);
+      pdf.setFont(undefined, 'bold');
+      pdf.setTextColor(21, 101, 192);
+      pdf.text('RESUMEN', 20, y);
+      y += 7;
+      pdf.setFontSize(11);
+      pdf.setTextColor(211, 47, 47);
+      pdf.text(`Presion ALTA  -  Promedio: ${promSis}   Maxima: ${maxSis}   Minima: ${minSis}`, 20, y);
+      y += 6;
+      pdf.setTextColor(25, 118, 210);
+      pdf.text(`Presion BAJA  -  Promedio: ${promDia}   Maxima: ${maxDia}   Minima: ${minDia}`, 20, y);
+
+      y += 15;
+      pdf.setTextColor(21, 101, 192);
+      pdf.setFontSize(13);
+      pdf.setFont(undefined, 'bold');
+      pdf.text('GRAFICA DE EVOLUCION', 15, y);
+      y += 5;
+
+      const canvas = document.getElementById('grafica');
+      const imgData = canvas.toDataURL('image/png', 1.0);
+      const imgAncho = ancho - 30;
+      const imgAlto = imgAncho * (canvas.height / canvas.width);
+      pdf.addImage(imgData, 'PNG', 15, y, imgAncho, imgAlto);
+      y += imgAlto + 10;
+
+      if (y > 240) { pdf.addPage(); y = 20; }
+      pdf.setTextColor(21, 101, 192);
+      pdf.setFontSize(13);
+      pdf.setFont(undefined, 'bold');
+      pdf.text('TABLA DE MEDICIONES', 15, y);
+      y += 8;
+
+      pdf.setFillColor(21, 101, 192);
+      pdf.rect(15, y-5, ancho-30, 8, 'F');
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFontSize(11);
+      pdf.text('FECHA', 20, y);
+      pdf.text('HORA', 70, y);
+      pdf.text('ALTA', 110, y);
+      pdf.text('BAJA', 150, y);
+      y += 7;
+
+      pdf.setFontSize(11);
+      pdf.setFont(undefined, 'normal');
+      [...mediciones].reverse().forEach((m, i) => {
+        if (y > 280) {
+          pdf.addPage();
+          y = 20;
+          pdf.setFillColor(21, 101, 192);
+          pdf.rect(15, y-5, ancho-30, 8, 'F');
+          pdf.setTextColor(255, 255, 255);
+          pdf.setFont(undefined, 'bold');
+          pdf.text('FECHA', 20, y);
+          pdf.text('HORA', 70, y);
+          pdf.text('ALTA', 110, y);
+          pdf.text('BAJA', 150, y);
+          pdf.setFont(undefined, 'normal');
+          y += 7;
+        }
+        if (i % 2 === 0) {
+          pdf.setFillColor(248, 248, 248);
+          pdf.rect(15, y-4, ancho-30, 7, 'F');
+        }
+        const d = new Date(m.fecha);
+        pdf.setTextColor(0, 0, 0);
+        pdf.text(fechaCorta(d), 20, y);
+        pdf.text(horaCorta(d), 70, y);
+        pdf.setTextColor(211, 47, 47);
+        pdf.setFont(undefined, 'bold');
+        pdf.text(String(m.sistolica), 112, y);
+        pdf.setTextColor(25, 118, 210);
+        pdf.text(String(m.diastolica), 152, y);
+        pdf.setFont(undefined, 'normal');
+        y += 7;
+      });
+
+      const totalPag = pdf.internal.getNumberOfPages();
+      for (let i = 1; i <= totalPag; i++) {
+        pdf.setPage(i);
+        pdf.setFontSize(9);
+        pdf.setTextColor(150, 150, 150);
+        pdf.text(`Pagina ${i} de ${totalPag}  -  Generado el ${fechaBonita(new Date())}`,
+                 ancho/2, 290, { align: 'center' });
+      }
+
+      const nombreArchivo = `Presion_${nombre.replace(/\s+/g,'_')}_${new Date().toISOString().slice(0,10)}.pdf`;
+      pdf.save(nombreArchivo);
+      mostrarMensaje('✓ ¡PDF descargado!');
+    } catch (e) {
+      console.error(e);
+      mostrarMensaje('⚠️ Error al crear PDF', '#D32F2F');
+    } finally {
+      boton.disabled = false;
+      boton.textContent = '📄 DESCARGAR PDF';
+    }
+  }
+
+  const q = query(coleccion, orderBy("fecha", "asc"));
+  onSnapshot(q,
+    (snapshot) => {
+      mediciones = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      setEstado(`☁️ ✓ Conectado (${mediciones.length} mediciones guardadas)`, 'conectado');
+      actualizar();
+    },
+    (error) => {
+      console.error(error);
+      setEstado('⚠️ Error de conexión. Revisa internet.', 'error');
+    }
+  );
+</script>
+
+</body>
+</html>
